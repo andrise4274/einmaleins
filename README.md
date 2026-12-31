@@ -69,7 +69,8 @@ Everything runs inside `window.addEventListener('load', ...)`:
 - **camera**: vertical drift + follow as before; horizontal `camX` (animated) vs `camTargetX` (discrete) – rows render relative to `camTargetX` and are re-based on every landing, so they stay visually fixed while the player (rendered relative to `camX`) pans back to the centre
 - **gameplay**: `chooseLane(lane)` starts a jump to column `baseCol-1+lane`; correct jumps land, re-base the rows and start the re-centering pan; wrong jumps bounce back and reveal the correct answer
 - **mobile**: synthetic-mouse-after-touch guard (no double jumps), resize threshold (small resizes only resize the canvas buffer, full rebuilds only on orientation changes), particle cap, pixel-ratio cap, no backdrop-filter over the animating canvas
-- **debug**: append `&debug=1` to the URL to expose `window.__game` with state getters and functions for automated testing
+- **performance**: the render loop freezes completely behind the pause/game-over overlays (zero redraws, one redraw on resize) and runs at 30 fps on the start screen; player glow/flame are pre-rendered sprites and the danger vignette gradient is cached, so no gradients are created per frame; full-screen overlays use a mostly opaque background instead of `backdrop-filter: blur()`; **adaptive quality** measures the real frame rate while playing and steps down (never back up within a session) when it stays below 45 fps: level 1 lowers the pixel-ratio cap to 1.25, disables aurora and twinkle stars and halves the particle cap, level 2 lowers the cap to 1.0 and also disables nebulas and shooting stars
+- **debug**: append `&debug=1` to the URL to expose `window.__game` with state getters and functions for automated testing (incl. `getQuality`/`setQuality`/`getDrawCount`)
 
 ### URL parameters
 - `?data=1` … `?data=10` – practise a single table
