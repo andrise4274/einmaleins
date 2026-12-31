@@ -1021,6 +1021,42 @@ window.addEventListener('load', function () {
                     x.closePath();
                     x.fill();
                 }
+            } else if (style === 'meteor') {
+                // Charred meteor rock with glowing hot cracks: meteors burn
+                // up in the mesosphere, so these tiles glow from entry heat.
+                var g3 = x.createLinearGradient(0, top, 0, top + h);
+                g3.addColorStop(0, '#7c6a5c');
+                g3.addColorStop(1, '#2e2622');
+                x.fillStyle = g3;
+                roundRectOn(x, left, top, w, h, h / 2);
+                x.fill();
+                x.fillStyle = 'rgba(0,0,0,0.22)';
+                x.beginPath();
+                x.ellipse(cx - w * 0.22, top + h * 0.66, w * 0.08, h * 0.14, 0, 0, PI2);
+                x.fill();
+                x.beginPath();
+                x.ellipse(cx + w * 0.24, top + h * 0.34, w * 0.06, h * 0.10, 0, 0, PI2);
+                x.fill();
+                x.strokeStyle = 'rgba(251,146,60,0.95)';
+                x.lineWidth = 2;
+                x.shadowColor = 'rgba(249,115,22,0.9)';
+                x.shadowBlur = 8;
+                x.beginPath();
+                x.moveTo(left + w * 0.16, top + h * 0.28);
+                x.lineTo(left + w * 0.36, top + h * 0.52);
+                x.lineTo(left + w * 0.28, top + h * 0.82);
+                x.moveTo(left + w * 0.36, top + h * 0.52);
+                x.lineTo(left + w * 0.60, top + h * 0.38);
+                x.lineTo(left + w * 0.82, top + h * 0.60);
+                x.stroke();
+                x.shadowBlur = 0;
+                if (isHome) {
+                    x.shadowColor = 'rgba(251,191,36,0.9)';
+                    x.shadowBlur = 18;
+                }
+                x.fillStyle = 'rgba(253,186,116,0.5)';
+                roundRectOn(x, left + 5, top + 3, w - 10, h * 0.16, h * 0.08);
+                x.fill();
             } else {
                 x.fillStyle = 'rgba(13,8,32,0.88)';
                 roundRectOn(x, left, top, w, h, h / 2);
@@ -1096,6 +1132,26 @@ window.addEventListener('load', function () {
                 x.lineTo(c, c);
                 x.closePath();
                 x.fill();
+            } else if (style === 'meteor') {
+                // small meteor with a glowing entry trail
+                var tg = x.createLinearGradient(c - 20, c - 14, c + 4, c + 4);
+                tg.addColorStop(0, 'rgba(251,146,60,0)');
+                tg.addColorStop(1, 'rgba(253,186,116,0.9)');
+                x.strokeStyle = tg;
+                x.lineWidth = 5;
+                x.lineCap = 'round';
+                x.beginPath();
+                x.moveTo(c - 20, c - 14);
+                x.lineTo(c + 2, c + 2);
+                x.stroke();
+                x.fillStyle = 'rgba(70,58,50,0.95)';
+                x.beginPath();
+                x.arc(c + 6, c + 6, 8, 0, PI2);
+                x.fill();
+                x.fillStyle = 'rgba(251,146,60,0.95)';
+                x.beginPath();
+                x.arc(c + 8, c + 3, 3, 0, PI2);
+                x.fill();
             } else {
                 x.fillStyle = 'rgba(34,211,238,0.5)';
                 x.beginPath();
@@ -1110,7 +1166,7 @@ window.addEventListener('load', function () {
     }
 
     function buildPlatformSprites() {
-        var styles = ['cloud', 'rock', 'crystal', 'nebula'];
+        var styles = ['cloud', 'meteor', 'rock', 'crystal', 'nebula'];
         platformBodies = {};
         decoSprites = {};
         for (var i = 0; i < styles.length; i++) {
@@ -1846,10 +1902,10 @@ window.addEventListener('load', function () {
         ctx.closePath();
     }
 
-    function platformStyle() {
-        var idx = zoneInfoAt(visJumps).index;
+    function platformStyle(j) {
+        var idx = zoneInfoAt(j === undefined ? visJumps : j).index;
         if (idx <= 1) return 'cloud';       // Troposphäre, Stratosphäre
-        if (idx === 2) return 'rock';       // Mesosphäre
+        if (idx === 2) return 'meteor';     // Mesosphäre (meteors burn up here)
         if (idx <= 5) return 'crystal';     // Ionosphäre, Exosphäre, Weltraum
         if (idx === 6) return 'rock';       // Mond
         if (idx === 7) return 'crystal';    // Planeten
@@ -2473,6 +2529,7 @@ window.addEventListener('load', function () {
                 jumpsForDisplayAlt: jumpsForDisplayAlt,
                 formatAlt: formatAlt,
                 skyColors: skyColors,
+                platformStyle: platformStyle,
                 nextQuestion: nextQuestion,
                 multiplier: multiplier,
                 streakProgress: streakProgress,

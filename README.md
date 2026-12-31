@@ -37,7 +37,7 @@ The HUD altitude is decoupled from the game grid: each zone maps its jump range 
 |---|---|---|
 | Troposphäre | 16 | 0 – 12 km (hills, trees, sun, clouds, birds) |
 | Stratosphäre | 14 | 12 – 50 km (deep blue, first stars) |
-| Mesosphäre | 20 | 50 – 85 km (frequent meteors) |
+| Mesosphäre | 20 | 50 – 85 km (frequent meteors, glowing meteor platforms with hot cracks) |
 | Ionosphäre | 30 | 85 – 600 km (aurora, ISS at 400 km) |
 | Exosphäre | 50 | 600 – 10.000 km (Earth globe below, satellites) |
 | Weltraum | 40 | 10.000 – 300.000 km |
