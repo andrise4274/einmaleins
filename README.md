@@ -20,12 +20,14 @@ The game is an endless climbing game: a multiplication is shown at the top of th
 - Dim scenery tiles are rendered up to 5 columns beyond both screen edges, and old platforms remain as a fading trail, so the world never shows void when the camera pans.
 
 #### Gameplay
-- Each correct answer climbs one row and one zone step. The world constantly scrolls down, so if you answer too slowly you sink – if you fall off the bottom of the screen, the game is over.
-- Consecutive correct answers build a combo ("Serie"): every 5 in a row increases the point multiplier up to x5.
+- Each correct answer climbs one row. The world constantly scrolls down, so if you answer too slowly you sink – if you fall off the bottom of the screen, the game is over.
+- Consecutive correct answers build a combo ("Serie"), rewarded twice:
+  - **Points:** every 5 in a row increases the point multiplier up to x5 (10, 20, 30, 40, 50 points per answer).
+  - **Climb speed:** `streakProgress(combo)` = 1x up to combo 9, 1.5x from combo 10, 2x from combo 20, capped at 2.5x from combo 30 – so a good streak makes the zones pass up to 2.5x faster (a "Höhe x1,5!" popup announces each step).
 - The speed slowly increases with progress (max 2x) on top of the selected level.
 - Levels: gemütlich, mittel, schwer, Endgegner (selectable on the start and pause screens).
 - The high score is stored locally in the browser (localStorage) and shown on the menu, start and game-over screens.
-- Wrong answers show the correct solution briefly and make that question reappear more often (adaptive practice).
+- Wrong answers show the correct solution briefly and make that question reappear slightly more often: its weight in the question pool rises from 1 to 1.5 (about 1.7x as frequent), and returns to normal as soon as it is answered correctly once (adaptive practice without drilling).
 
 #### Altitude readout (realistic)
 The HUD altitude is decoupled from the game grid: each zone maps its jump range onto a realistic altitude range (logarithmic interpolation for very wide ranges), and the counter animates smoothly between jumps so the metres visibly fly by. Units are chosen automatically with German formatting: `m`, `km`, `Mio. km`, `Mrd. km`, `Lichtjahre`.
@@ -49,17 +51,17 @@ The project has the following files:
 - `index.html` – menu page: pick a table (1er–10er or all) and see the high score
 - `app.js` – menu logic, redirects to `einmaleins.html?data=<mode>`
 - `einmaleins.html` – game page: canvas, HUD (question, score, altitude, zone, combo), start/pause/game-over overlays
-- `einmaleins.js` – the whole game: input (swipe/keys/tap), question generator, tile/camera model, parallax background, game loop
+- `einmaleins.js` – the whole game: input (swipe/keys/tap), weighted question pool, tile/camera model, parallax background, game loop
 - `style.css` – styles for both pages
 - `data.js` – the original hardcoded question table, no longer used by the game (kept for reference)
 - `/pictures` – player sprite (einstein.png); all other graphics are drawn procedurally on canvas
-- `/audio` – background music (switches track after 100 correct answers); sound effects are generated with WebAudio
+- `/audio` – background music (two tracks that alternate endlessly when one ends, plus an early switch to track 2 after 100 jumps); sound effects are generated with WebAudio
 
 ### einmaleins.js structure
 Everything runs inside `window.addEventListener('load', ...)`:
 - **utils**: math, color helpers and German altitude formatting (`formatAlt`, `deNum`)
-- **audio**: WebAudio sound effects plus the two music tracks with a mute toggle
-- **questions**: practice bag, distractor generator, shuffled answers
+- **audio**: WebAudio sound effects plus the two music tracks with a mute toggle; the tracks alternate endlessly via their `ended` events (no `loop` attribute)
+- **questions**: weighted question pool (`questions[]` with per-question `weight`, `pickQuestion()` weighted walk, `punish(key)` raises a wrong answer's weight to 1.5, `reward(key)` resets it to 1 on the next correct answer), distractor generator, shuffled answers
 - **zones**: zone table measured in jumps, `zoneInfoAt(j)`, `displayAltAt(j)` (realistic altitude), `jumpsForDisplayAlt(alt)` (inverse, used to place the moon/planets/ISS at their real distances), `skyColors(j)`
 - **layout**: tile width `TW`, `columnX(c)`; layout metrics are locked per session so small mobile resizes (URL bar) never shift the world
 - **background**: procedurally generated sprites (clouds, sun, earth, moon, Venus, Mars, Jupiter, Saturn, Neptune, ISS, satellite, galaxy, nebulas), pre-rendered star layers (blitted per frame instead of hundreds of arc calls), pre-rendered platform bodies (no per-frame shadowBlur), aurora bands, parallax layers
