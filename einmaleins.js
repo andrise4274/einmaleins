@@ -251,8 +251,10 @@ window.addEventListener('load', function () {
 
     var musicSwitched = false;
 
+    function currentTrack() { return musicSwitched ? music2 : music1; }
+
     function playMusic() {
-        var m = musicSwitched ? music2 : music1;
+        var m = currentTrack();
         try {
             m.volume = muted ? 0 : 0.35;
             var p = m.play();
@@ -263,12 +265,26 @@ window.addEventListener('load', function () {
         try { music1.pause(); music2.pause(); } catch (e) {}
     }
     function switchMusic() {
+        // At 100 jumps: move to the second track (if not already there).
+        if (musicSwitched) return;
         musicSwitched = true;
         try {
             music1.pause();
             music2.currentTime = 0;
         } catch (e) {}
         playMusic();
+    }
+    // When a track has played through completely, alternate to the other one
+    // so the music never stops (track 1 -> track 2 -> track 1 -> ...).
+    function onTrackEnded() {
+        musicSwitched = !musicSwitched;
+        var m = currentTrack();
+        var other = musicSwitched ? music1 : music2;
+        try {
+            other.pause();
+            m.currentTime = 0;
+        } catch (e) {}
+        if (state === State.PLAYING) playMusic();
     }
     function applyMute() {
         try {
@@ -285,25 +301,61 @@ window.addEventListener('load', function () {
     }
 
     // ---------------------------------------------------------------- questions
-    var bag = [];
+    // Weighted question pool. Every question has weight 1 (normal chance).
+    // A wrong answer raises its weight slightly (to WRONG_WEIGHT); a later
+    // correct answer resets it to 1. Selection is proportional to weight,
+    // so the extra chance is small and the cost is one O(n) walk per
+    // question (n <= 100) - negligible.
+    var questions = [];
+    var totalWeight = 0;
     var lastQuestionKey = null;
+    var WRONG_WEIGHT = 1.5;
 
     function buildBag() {
-        bag = [];
+        questions = [];
         var a, b;
         if (MODE >= 1 && MODE <= 10) {
-            for (b = 1; b <= 10; b++) bag.push(MODE + 'x' + b);
+            for (b = 1; b <= 10; b++) questions.push({ key: MODE + 'x' + b, a: MODE, b: b, weight: 1 });
         } else {
             for (a = 1; a <= 10; a++) {
-                for (b = 1; b <= 10; b++) bag.push(a + 'x' + b);
+                for (b = 1; b <= 10; b++) questions.push({ key: a + 'x' + b, a: a, b: b, weight: 1 });
             }
+        }
+        totalWeight = questions.length;
+    }
+
+    function findQuestion(key) {
+        for (var i = 0; i < questions.length; i++) {
+            if (questions[i].key === key) return questions[i];
+        }
+        return null;
+    }
+
+    // Wrong answer: slightly higher chance to reappear (capped at WRONG_WEIGHT).
+    function punish(key) {
+        var q = findQuestion(key);
+        if (q && q.weight < WRONG_WEIGHT) {
+            totalWeight += WRONG_WEIGHT - q.weight;
+            q.weight = WRONG_WEIGHT;
         }
     }
 
-    // Wrong answers push the question back into the bag so it reappears more often.
-    function punish(key) {
-        bag.push(key);
-        bag.push(key);
+    // Correct answer: back to normal probability.
+    function reward(key) {
+        var q = findQuestion(key);
+        if (q && q.weight !== 1) {
+            totalWeight -= q.weight - 1;
+            q.weight = 1;
+        }
+    }
+
+    function pickQuestion() {
+        var r = Math.random() * totalWeight;
+        for (var i = 0; i < questions.length; i++) {
+            r -= questions[i].weight;
+            if (r < 0) return questions[i];
+        }
+        return questions[questions.length - 1];
     }
 
     function makeDistractors(a, b, correct) {
@@ -332,20 +384,18 @@ window.addEventListener('load', function () {
     }
 
     function nextQuestion(prevKey) {
-        var key = bag[randInt(0, bag.length - 1)];
-        if (key === prevKey && bag.length > 1) key = bag[randInt(0, bag.length - 1)];
-        var parts = key.split('x');
-        var a = parseInt(parts[0], 10), b = parseInt(parts[1], 10);
-        var correct = a * b;
-        var d = makeDistractors(a, b, correct);
+        var q = pickQuestion();
+        if (q.key === prevKey && questions.length > 1) q = pickQuestion(); // avoid immediate repeat
+        var correct = q.a * q.b;
+        var d = makeDistractors(q.a, q.b, correct);
         var answers = shuffle([correct, d[0], d[1]]);
         return {
-            key: key,
-            text: a + ' x ' + b,
+            key: q.key,
+            text: q.a + ' x ' + q.b,
             answers: answers,
             correctIndex: answers.indexOf(correct),
-            a: a,
-            b: b
+            a: q.a,
+            b: q.b
         };
     }
 
@@ -520,8 +570,15 @@ window.addEventListener('load', function () {
     var lastAltText = '';
     var buildCount = 0;             // debug: background/sprite rebuilds
 
-    function multiplier() {
-        return 1 + Math.min(Math.floor(combo / 5), 4);
+    // Points multiplier: grows every 5 streak, capped at x5.
+    function multiplier(c) {
+        return 1 + Math.min(Math.floor(c / 5), 4);
+    }
+
+    // Zone progress per correct answer grows with the streak and is capped
+    // at 2.5x, so zones pass at most 2.5x faster than without a streak.
+    function streakProgress(c) {
+        return 1 + Math.min(Math.floor(c / 10) * 0.5, 1.5);
     }
 
     // ---------------------------------------------------------------- background data
@@ -1440,7 +1497,10 @@ window.addEventListener('load', function () {
         var row = j.row;
         var oldHome = home;
         var delta = j.targetCol - home.col; // -1, 0 or +1
-        var pts = 10 * multiplier();
+        var oldCombo = combo;
+        combo += 1;
+        var pts = 10 * multiplier(combo);
+        var prog = streakProgress(combo);
 
         home = { col: j.targetCol, worldY: row.worldY };
         player.mode = 'idle';
@@ -1463,17 +1523,20 @@ window.addEventListener('load', function () {
         trail.push({ col: oldHome.col, worldY: oldHome.worldY, born: time });
         if (trail.length > 10) trail.shift();
 
-        jumps += 1;
+        jumps += prog;
         score += pts;
-        combo += 1;
         if (combo > bestCombo) bestCombo = combo;
+        reward(row.q.key); // correctly answered: back to normal probability
 
         var px = columnX(j.targetCol) - camX;
         var py = row.worldY - cameraY;
         burst(px, py, 16, ['#fbbf24', '#34d399', '#7dd3fc', '#a78bfa', '#ffffff'], 200);
         floatText('+' + pts, px, py - PH - 12, '#fbbf24', 28, 1.0);
-        if (combo > 0 && combo % 5 === 0) {
-            floatText('Serie x' + multiplier() + '!', W / 2, H * 0.30, '#fdba74', 30, 1.3);
+        if (combo % 5 === 0) {
+            floatText('Serie x' + multiplier(combo) + '!', W / 2, H * 0.30, '#fdba74', 30, 1.3);
+        }
+        if (prog > streakProgress(oldCombo)) {
+            floatText('Höhe x' + deNum(prog, 1) + '!', W / 2, H * 0.37, '#7dd3fc', 26, 1.3);
         }
         burst(columnX(oldHome.col) - camX, oldHome.worldY - cameraY, 8, ['#ffffff', '#cbd5e1'], 90);
 
@@ -1706,6 +1769,10 @@ window.addEventListener('load', function () {
         on('btnMenuPause', goMenu);
         on('btnMenuOver', goMenu);
         on('btnMute', toggleMute);
+
+        // Alternate tracks when one has played through completely.
+        music1.addEventListener('ended', onTrackEnded);
+        music2.addEventListener('ended', onTrackEnded);
 
         for (var i = 0; i < levelButtons.length; i++) {
             (function (btn) {
@@ -2381,7 +2448,9 @@ window.addEventListener('load', function () {
                 getCamTargetX: function () { return camTargetX; },
                 getPanT: function () { return panT; },
                 getTrail: function () { return trail; },
-                getBag: function () { return bag; },
+                getQuestions: function () { return questions; },
+                getTotalWeight: function () { return totalWeight; },
+                getMusicSwitched: function () { return musicSwitched; },
                 getMode: function () { return MODE; },
                 getTime: function () { return time; },
                 getBuildCount: function () { return buildCount; },
@@ -2406,6 +2475,9 @@ window.addEventListener('load', function () {
                 skyColors: skyColors,
                 nextQuestion: nextQuestion,
                 multiplier: multiplier,
+                streakProgress: streakProgress,
+                punish: punish,
+                reward: reward,
                 columnX: columnX,
                 gap: gap,
                 speedNow: speedNow
