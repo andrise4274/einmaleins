@@ -1,52 +1,96 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
     <head>
         <meta charset="UTF-8">
         <meta http-equiv="X-UA-Compatible" content="IE=edge">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Einmaleins</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+        <meta name="theme-color" content="#0b1026">
+        <title>Einmaleins – Reise ins All</title>
         <link rel="stylesheet" href="./style.css">
     </head>
 
     <body>
-        <input id="tfMul" value="Malrechnung" readonly>
-        <button id="start">Start</button>
-        <button id="reload">Reload</button>
-        <canvas id="canvas1"></canvas>
-        <button id="buttonUp">mitte</button>
-        <button id="buttonRight">rechts</button>
-        <button id="buttonLeft">links</button>
-        <button id="back">Menü</button>
+        <canvas id="game"></canvas>
 
-        <select name="level" id="level">
-            <option value="gemütlich" default>gemütlich</option>
-            <option value="mittel">mittel</option>
-            <option value="schwer">schwer</option>
-            <option value="Endgegner">Endgegner</option>
-          </select>
+        <!-- HUD -->
+        <div id="hud" class="hidden">
+            <div id="hudTop">
+                <button id="btnPause" class="hud-btn" aria-label="Pause">Pause</button>
+                <div id="question">1 x 1 = ?</div>
+                <button id="btnMute" class="hud-btn" aria-label="Ton an oder aus">Ton</button>
+            </div>
+            <div id="hudStats">
+                <div class="stat"><span class="stat-label">Punkte</span><span id="score" class="stat-value">0</span></div>
+                <div class="stat"><span class="stat-label">Höhe</span><span id="altitude" class="stat-value">0 m</span></div>
+                <div class="stat"><span class="stat-label">Zone</span><span id="zoneName" class="stat-value">Grüne Wiese</span></div>
+                <div class="stat" id="comboStat"><span class="stat-label">Serie</span><span id="combo" class="stat-value">0</span></div>
+            </div>
+            <div id="zoneProgress"><div id="zoneProgressFill"></div></div>
+        </div>
 
-          <img id="cloud" src="./pictures/cloud.png">
-          <img id="einstein" src="./pictures/einstein.png">
+        <div id="zoneBanner">
+            <div id="zoneBannerName"></div>
+            <div id="zoneBannerSub"></div>
+        </div>
 
-          <!-- correct/false images-->
-          <img id="correct" src="pictures/correct.png">
-          <img id="false" src="pictures/false.png">
+        <div id="hint" class="hidden">Wische nach links, oben oder rechts – oder benutze die Pfeiltasten.<br>Du kannst auch die Antwort direkt antippen.</div>
 
-          <!-- scorebar -->
-          <img id="scorebar" src="pictures/score_bar.png">
+        <!-- Start overlay -->
+        <div id="overlayStart" class="overlay">
+            <div class="panel">
+                <h1 class="game-title">Einmaleins</h1>
+                <div class="game-subtitle">Reise ins All</div>
+                <p id="modeLabel" class="mode-label"></p>
+                <div class="level-row" id="levelRowStart">
+                    <button class="level-btn" data-level="gemuetlich">gemütlich</button>
+                    <button class="level-btn" data-level="mittel">mittel</button>
+                    <button class="level-btn" data-level="schwer">schwer</button>
+                    <button class="level-btn" data-level="endgegner">Endgegner</button>
+                </div>
+                <button id="btnStart" class="big-btn">Start</button>
+                <p class="controls-hint">Steuerung: Wische nach links, oben oder rechts oder nutze die Pfeiltasten. Je schneller du antwortest, desto höher steigst du – von der Wiese bis in die Milchstraße!</p>
+                <p class="best-line">Rekord: <span id="bestStart">0</span> Punkte</p>
+                <button id="btnMenuStart" class="link-btn">Zum Menü</button>
+            </div>
+        </div>
 
-          <!-- background images-->
+        <!-- Pause overlay -->
+        <div id="overlayPause" class="overlay hidden">
+            <div class="panel">
+                <h2 class="panel-title">Pause</h2>
+                <div class="level-row" id="levelRowPause">
+                    <button class="level-btn" data-level="gemuetlich">gemütlich</button>
+                    <button class="level-btn" data-level="mittel">mittel</button>
+                    <button class="level-btn" data-level="schwer">schwer</button>
+                    <button class="level-btn" data-level="endgegner">Endgegner</button>
+                </div>
+                <button id="btnResume" class="big-btn">Weiter</button>
+                <button id="btnRestartPause" class="big-btn secondary">Neu starten</button>
+                <button id="btnMenuPause" class="link-btn">Zum Menü</button>
+            </div>
+        </div>
 
+        <!-- Game over overlay -->
+        <div id="overlayOver" class="overlay hidden">
+            <div class="panel">
+                <h2 class="panel-title" id="overTitle">Geschafft!</h2>
+                <p class="over-message" id="overMessage"></p>
+                <div class="over-stats">
+                    <div class="over-stat"><span class="stat-label">Punkte</span><span id="overScore" class="over-value">0</span></div>
+                    <div class="over-stat"><span class="stat-label">Höhe</span><span id="overAltitude" class="over-value">0 m</span></div>
+                    <div class="over-stat"><span class="stat-label">Beste Serie</span><span id="overCombo" class="over-value">0</span></div>
+                </div>
+                <p class="best-line" id="overBest">Rekord: <span id="bestOver">0</span> Punkte</p>
+                <button id="btnRestartOver" class="big-btn">Nochmal</button>
+                <button id="btnMenuOver" class="link-btn">Zum Menü</button>
+            </div>
+        </div>
 
-          <!-- audio -->
-          <audio id="audio1">
-            <source src="audio/fastandrun.mp3" type="audio/mpeg">
-          </audio>
-          <audio id="audio2">
-            <source src="audio/pressstart.mp3" type="audio/mpeg">
-          </audio>
+        <!-- player sprite and music -->
+        <img id="einstein" src="./pictures/einstein.png" alt="">
+        <audio id="music1" src="./audio/fastandrun.mp3" loop></audio>
+        <audio id="music2" src="./audio/pressstart.mp3" loop></audio>
 
         <script src="./einmaleins.js"></script>
-        <script src="./data.js"></script>
     </body>
 </html>
