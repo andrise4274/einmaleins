@@ -234,9 +234,7 @@ button {
     align-items: center;
     justify-content: center;
     padding: 16px;
-    background: rgba(4, 8, 24, 0.55);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
+    background: rgba(4, 8, 24, 0.85);
     z-index: 10;
     overflow-y: auto;
 }

@@ -597,6 +597,7 @@ window.addEventListener('load', function () {
     var sunSprite = null, earthSprite = null, moonSprite = null;
     var venusSprite = null, marsSprite = null, jupiterSprite = null, saturnSprite = null, neptuneSprite = null;
     var issSprite = null, satSprite = null;
+    var glowSprite = null, flameSprite = null;
     var galaxySprite = null, nebulaSprites = [];
     var platformBodies = {};  // style -> { normal: {canvas,ox,oy}, home: {...} }
     var decoSprites = {};     // style -> canvas
@@ -940,6 +941,32 @@ window.addEventListener('load', function () {
             });
         }
         nebulaSprites = [makeNebulaSprite(265), makeNebulaSprite(215), makeNebulaSprite(180)];
+
+        // Player glow and flame pre-rendered (no per-frame gradient creation).
+        var gr = PS * 0.95;
+        glowSprite = makeSprite(Math.ceil(gr * 2) + 4, Math.ceil(gr * 2) + 4, function (x, s) {
+            var c = s / 2;
+            var g = x.createRadialGradient(c, c, PS * 0.2, c, c, gr);
+            g.addColorStop(0, 'rgba(125,211,252,0.35)');
+            g.addColorStop(1, 'rgba(125,211,252,0)');
+            x.fillStyle = g;
+            x.fillRect(0, 0, s, s);
+        });
+        var fw = Math.ceil(PS * 0.28) + 4;
+        var fh = Math.ceil(22 * 1.3) + 6;
+        flameSprite = makeSprite(fw, fh, function (x, w, h) {
+            var fg = x.createLinearGradient(0, 2, 0, h);
+            fg.addColorStop(0, 'rgba(253,224,71,0.95)');
+            fg.addColorStop(0.5, 'rgba(249,115,22,0.8)');
+            fg.addColorStop(1, 'rgba(249,115,22,0)');
+            x.fillStyle = fg;
+            x.beginPath();
+            x.moveTo(w / 2 - PS * 0.14, 2);
+            x.lineTo(w / 2 + PS * 0.14, 2);
+            x.lineTo(w / 2, h);
+            x.closePath();
+            x.fill();
+        });
     }
 
     // Pre-rendered platform bodies (no per-frame shadows/gradients on mobile).
@@ -1361,7 +1388,7 @@ window.addEventListener('load', function () {
             currentZoneIndex = zi.index;
             showBanner(zi.name, formatAlt(displayAltAt(jumps)) + ' erreicht');
             sfx.zone();
-            if (particles.length < 140) {
+            if (particles.length < particleCap()) {
                 for (var i = 0; i < 26; i++) {
                     spawnParticle(randInt(0, W), randInt(0, H * 0.4), {
                         vx: (Math.random() - 0.5) * 60,
@@ -1378,8 +1405,10 @@ window.addEventListener('load', function () {
     }
 
     // ---------------------------------------------------------------- effects
+    function particleCap() { return quality >= 1 ? 70 : 140; }
+
     function spawnParticle(x, y, opts) {
-        if (particles.length >= 140) return; // mobile: cap particle count
+        if (particles.length >= particleCap()) return; // mobile: cap particle count
         particles.push({
             x: x, y: y,
             vx: opts.vx || 0,
@@ -1610,6 +1639,11 @@ window.addEventListener('load', function () {
         state = State.OVER;
         sfx.over();
         pauseMusic();
+        // The loop freezes on the game-over overlay; clear transients so
+        // nothing hangs mid-air in the frozen frame.
+        particles = [];
+        texts = [];
+        shootStars = [];
         var best = loadNum('einmaleins_best', 0);
         var isRecord = score > best;
         if (isRecord) saveNum('einmaleins_best', score);
@@ -1970,22 +2004,25 @@ window.addEventListener('load', function () {
             ctx.drawImage(layer.canvas, sway, shift - lh);
             ctx.drawImage(layer.canvas, sway, shift);
         }
-        // a few individually twinkling stars
-        for (var i = 0; i < twinkleStars.length; i++) {
-            var s = twinkleStars[i];
-            var sy = mod(s.y + sp * s.p + time * 1.5, H + 40) - 20;
-            var sx = s.x + swayBase * 0.4 + Math.sin(time * 0.2 + s.phase) * 6;
-            var a = 0.5 + 0.5 * Math.sin(time * s.tw + s.phase);
-            ctx.globalAlpha = clamp(vis * a, 0, 1);
-            ctx.fillStyle = '#ffffff';
-            ctx.beginPath();
-            ctx.arc(sx, sy, s.r, 0, PI2);
-            ctx.fill();
+        // a few individually twinkling stars (skipped at reduced quality)
+        if (quality < 1) {
+            for (var i = 0; i < twinkleStars.length; i++) {
+                var s = twinkleStars[i];
+                var sy = mod(s.y + sp * s.p + time * 1.5, H + 40) - 20;
+                var sx = s.x + swayBase * 0.4 + Math.sin(time * 0.2 + s.phase) * 6;
+                var a = 0.5 + 0.5 * Math.sin(time * s.tw + s.phase);
+                ctx.globalAlpha = clamp(vis * a, 0, 1);
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(sx, sy, s.r, 0, PI2);
+                ctx.fill();
+            }
         }
         ctx.globalAlpha = 1;
     }
 
     function drawShootingStars() {
+        if (quality >= 2) return;
         for (var i = 0; i < shootStars.length; i++) {
             var s = shootStars[i];
             var a = Math.sin(Math.PI * clamp(s.life / s.max, 0, 1));
@@ -2012,7 +2049,7 @@ window.addEventListener('load', function () {
         // Polarlicht in der Ionosphäre (ca. 100-300 km).
         var j0 = ZONE_STARTS[3], j1 = ZONE_STARTS[3] + ZONES[3].jumps;
         var vis = smoothstep(j0, j0 + 6, visJumps) * (1 - smoothstep(j1 - 8, j1, visJumps));
-        if (vis <= 0.01) return;
+        if (vis <= 0.01 || quality >= 1) return;
         var sway = (camX - camTargetX) * 0.2;
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
@@ -2044,7 +2081,7 @@ window.addEventListener('load', function () {
     function drawNebulas() {
         var jM = ZONE_STARTS[8]; // Milchstraße
         var vis = smoothstep(jM - 14, jM + 6, visJumps);
-        if (vis <= 0.01) return;
+        if (vis <= 0.01 || quality >= 2) return;
         var maxDim = Math.max(W, H);
         var swayBase = camX - camTargetX;
         var sp = scrollPx();
@@ -2295,27 +2332,17 @@ window.addEventListener('load', function () {
         var cx = player.x;
         var cy = feetSY - s / 2 + bob;
 
-        var g = ctx.createRadialGradient(cx, cy, s * 0.2, cx, cy, s * 0.95);
-        g.addColorStop(0, 'rgba(125,211,252,0.35)');
-        g.addColorStop(1, 'rgba(125,211,252,0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(cx, cy, s * 0.95, 0, PI2);
-        ctx.fill();
-
+        // Glow and flame are pre-rendered sprites (no per-frame gradients).
+        if (glowSprite) {
+            var gr = s * 0.95 + 2;
+            ctx.drawImage(glowSprite, cx - gr, cy - gr, gr * 2, gr * 2);
+        }
         var flick = 0.7 + Math.random() * 0.6;
         var flameLen = (player.mode === 'idle' ? 10 : 22) * flick;
-        var fg = ctx.createLinearGradient(cx, feetSY, cx, feetSY + flameLen);
-        fg.addColorStop(0, 'rgba(253,224,71,0.95)');
-        fg.addColorStop(0.5, 'rgba(249,115,22,0.8)');
-        fg.addColorStop(1, 'rgba(249,115,22,0)');
-        ctx.fillStyle = fg;
-        ctx.beginPath();
-        ctx.moveTo(cx - s * 0.14, feetSY - 2);
-        ctx.lineTo(cx + s * 0.14, feetSY - 2);
-        ctx.lineTo(cx, feetSY + flameLen);
-        ctx.closePath();
-        ctx.fill();
+        if (flameSprite) {
+            ctx.drawImage(flameSprite, cx - flameSprite.width / 2, feetSY - 2,
+                flameSprite.width, flameLen + 2);
+        }
 
         ctx.save();
         ctx.translate(cx, cy);
@@ -2336,17 +2363,26 @@ window.addEventListener('load', function () {
         ctx.restore();
     }
 
+    var dangerGradCache = { key: '', grad: null };
+
     function drawDanger() {
         if (state !== State.PLAYING || player.mode !== 'idle') return;
         var sy = home.worldY - cameraY;
         if (sy <= H * 0.66) return;
         var a = clamp((sy - H * 0.66) / (H * 0.34), 0, 1);
         var pulse = 0.65 + 0.35 * Math.sin(time * 7);
-        var g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
-        g.addColorStop(0, 'rgba(239,68,68,0)');
-        g.addColorStop(1, 'rgba(239,68,68,' + (a * 0.5 * pulse).toFixed(3) + ')');
-        ctx.fillStyle = g;
+        var dkey = W + 'x' + H;
+        if (dangerGradCache.key !== dkey) {
+            var g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+            g.addColorStop(0, 'rgba(239,68,68,0)');
+            g.addColorStop(1, 'rgba(239,68,68,0.5)');
+            dangerGradCache.key = dkey;
+            dangerGradCache.grad = g;
+        }
+        ctx.globalAlpha = clamp(a * pulse, 0, 1);
+        ctx.fillStyle = dangerGradCache.grad;
         ctx.fillRect(0, 0, W, H);
+        ctx.globalAlpha = 1;
     }
 
     var skyGradCache = { key: '', grad: null };
@@ -2394,6 +2430,7 @@ window.addEventListener('load', function () {
             ctx.fillStyle = 'rgba(239,68,68,' + (flashA * 0.3).toFixed(3) + ')';
             ctx.fillRect(0, 0, W, H);
         }
+        drawCount++;
     }
 
     // ---------------------------------------------------------------- resize
@@ -2403,7 +2440,7 @@ window.addEventListener('load', function () {
         var oldW = W, oldH = H;
         W = window.innerWidth;
         H = window.innerHeight;
-        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var dpr = Math.min(window.devicePixelRatio || 1, dprCap);
         // cap total pixels for very large screens
         var maxPixels = 4200000;
         if (W * H * dpr * dpr > maxPixels) {
@@ -2443,21 +2480,65 @@ window.addEventListener('load', function () {
             camTargetX = columnX(home.col) - W / 2;
             if (panT >= 1) camX = camTargetX;
         }
+        // Loop is frozen (pause/game over): redraw once so the resized
+        // canvas is not left blank behind the overlay.
+        if (state === State.PAUSED || state === State.OVER) draw();
     }
 
     // ---------------------------------------------------------------- loop
     var lastTs = 0;
+    var menuAcc = 0;
+    var drawCount = 0;
+    // Adaptive quality: 0 = full, 1 = reduced, 2 = low. Steps down only
+    // (never back up within a session, so it cannot oscillate).
+    var quality = 0;
+    var dprCap = 2;
+    var fpsAcc = 0, fpsFrames = 0, fpsCooldown = 0;
+
+    function applyQuality() {
+        dprCap = quality >= 2 ? 1 : (quality >= 1 ? 1.25 : 2);
+        resize();
+    }
 
     function frame(ts) {
         requestAnimationFrame(frame);
         if (!lastTs) lastTs = ts;
-        var dt = (ts - lastTs) / 1000;
+        var rawDt = (ts - lastTs) / 1000;
         lastTs = ts;
+        var dt = rawDt;
         if (dt > 0.05) dt = 0.05;
         if (dt < 0) dt = 0;
-        if (state !== State.PAUSED) time += dt;
+        // Frozen behind the pause/game-over overlays: no redraws at all.
+        if (state === State.PAUSED || state === State.OVER) return;
+        // Start screen animates behind its overlay at half frame rate.
+        if (state === State.START) {
+            menuAcc += dt;
+            if (menuAcc < 1 / 30 && drawCount > 0) return;
+            dt = Math.min(menuAcc, 0.05);
+            menuAcc = 0;
+        }
+        time += dt;
         update(dt);
         draw();
+        // Adaptive quality: measure the real frame rate while playing.
+        if (state === State.PLAYING && rawDt > 0 && rawDt < 0.25) {
+            if (fpsCooldown > 0) {
+                fpsCooldown -= rawDt;
+            } else {
+                fpsAcc += rawDt;
+                fpsFrames++;
+                if (fpsAcc >= 2) {
+                    var fps = fpsFrames / fpsAcc;
+                    fpsAcc = 0;
+                    fpsFrames = 0;
+                    if (fps < 45 && quality < 2) {
+                        quality++;
+                        applyQuality();
+                        fpsCooldown = 3;
+                    }
+                }
+            }
+        }
     }
 
     // ---------------------------------------------------------------- init
@@ -2507,6 +2588,9 @@ window.addEventListener('load', function () {
                 getQuestions: function () { return questions; },
                 getTotalWeight: function () { return totalWeight; },
                 getMusicSwitched: function () { return musicSwitched; },
+                getQuality: function () { return quality; },
+                getDrawCount: function () { return drawCount; },
+                setQuality: function (q) { quality = clamp(q | 0, 0, 2); applyQuality(); },
                 getMode: function () { return MODE; },
                 getTime: function () { return time; },
                 getBuildCount: function () { return buildCount; },
